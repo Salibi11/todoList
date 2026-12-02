@@ -133,7 +133,7 @@ export async function logout(req, res) {
       : "Logged out successfully";
 
     return res
-      .status(204)
+      .status(200)
       .json({ message: `Logged out successfully, ${farewellMessage}` });
   } catch (error) {
     return res.status(500).json({ message: error.message });
