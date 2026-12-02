@@ -8,12 +8,12 @@ export const todoRouter =express.Router()
 
 todoRouter.use(decider)
 
-todoRouter.patch("/api/todos/completeTodo",completeTodo)
+todoRouter.patch("/completeTodo",completeTodo)
 
-todoRouter.post("/api/todos/addTodo",addTodo)
+todoRouter.post("/addTodo",addTodo)
 
-todoRouter.get("/api/todos/getTodo",getTodo)
+todoRouter.get("/getTodo",getTodo)
 
-todoRouter.patch("/api/todos/deleteTodo",deleteTodo)
+todoRouter.patch("/deleteTodo",deleteTodo)
 
-todoRouter.delete("/api/todos/deleteTodoPermanently",deleteTodoPermanently)
+todoRouter.delete("/deleteTodoPermanently",deleteTodoPermanently)

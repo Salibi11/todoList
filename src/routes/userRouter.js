@@ -15,6 +15,6 @@ router.post("/register", createUser);
 
 router.post("/login", login);
 
-router.post("/logout", decider, logout);
+router.post("/logout", logout);
 
 router.post("/refresh", refresh);
