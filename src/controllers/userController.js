@@ -1,48 +1,38 @@
 import { User } from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { cleaner, cleanGmail } from "../utils/cleaner.js";
 
 export async function createUser(req, res) {
   try {
     let { name, gmail, password } = req.body;
-    if (!name || !gmail || !password) {
-      return res
-        .status(400)
-        .json({ message: "All fields are required to sign up" });
-    }
 
-    gmail = gmail.toLowerCase().trim();
-    const gmailRegex = /^[a-zA-Z0-9._%+-]+@gmail\.com$/;
-    if (!gmailRegex.test(gmail)) {
-      return res
-        .status(400)
-        .json({ message: "Please enter a valid gmail address" });
-    }
+    if (!name || !gmail || !password) 
+      return res.status(400).json({ message: "All fields are required to sign up" });
+    
 
+    gmail = cleanGmail(gmail);
+
+    if(typeof gmail === 'object') return res.status(400).json({message:gmail.error})
+    
+    //Gmail
     const existedGmail = await User.findOne({ gmail });
-    if (existedGmail) {
-      return res
-        .status(409)
-        .json({ message: "Oops, gmail address is already used" });
-    }
-
+    if (existedGmail) 
+      return res.status(409).json({ message: "Oops, gmail address is already used" });
+    //Password
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
+    //Name
+    name = cleaner(name);
+    if(typeof name === 'object') return res.status(400).json({message:name.error});
+    name = name.charAt(0).toUpperCase().trim() + name.slice(1).toLowerCase().trim();
 
-    name =
-      name.charAt(0).toUpperCase().trim() + name.slice(1).toLowerCase().trim();
+    await User.create({name,gmail,password: hashedPassword});
 
-    await User.create({
-      name,
-      gmail,
-      password: hashedPassword,
-    });
-
-    return res
-      .status(201)
-      .json({ message: `${name} is registered successfully` });
+    return res.status(201).json({ message: `${name} is registered successfully` });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    console.error(error.message);
+    return res.status(500).json({ Error: `Internal Server Error`});
   }
 }
 
@@ -55,8 +45,9 @@ export const login = async (req, res) => {
         .status(400)
         .json({ message: "Gmail and password are required" });
     }
+    gmail = cleanGmail(gmail);
 
-    gmail = gmail.toLowerCase().trim();
+    if (typeof gmail === 'object') return res.status(400).json({message:gmail.error});
 
     const dbUser = await User.findOne({ gmail });
 
@@ -65,13 +56,15 @@ export const login = async (req, res) => {
     const verifiedPassword = await bcrypt.compare(password, dummy);
 
     if (!dbUser || !verifiedPassword) {
-      return res.status(401).json({ message: "Invalid email or password" });
+      return res.status(401).json({ Unauthorized: "Invalid email or password" });
     }
 
     await giveToken(dbUser, res);
+
     return res.status(200).json({ message: `Welcome ${dbUser.name}` });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    console.error(error.message);
+    return res.status(500).json({ Error: `Internal Server Error` });
   }
 };
 
@@ -83,7 +76,7 @@ export async function giveToken(dbUser, res) {
     { expiresIn: "5m" },
   );
 
-  dbUser.rT = Rtoken;
+  dbUser.rToken = Rtoken;
   await dbUser.save();
 
   const load = { id: dbUser._id, name: dbUser.name };
@@ -109,16 +102,13 @@ export async function giveToken(dbUser, res) {
 ///////////////////////////////////////////////////////////////////////////////
 export async function logout(req, res) {
   try {
-    const rT = req.cookie?.refreshToken;
+    const Rtoken = req.cookies?.refreshToken;
     let user = null;
 
-    if (rT) {
-      user = await User.findOneAndUpdate(
-        { rT: rT },
-        { rT: null },
-        { new: true },
-      );
-    }
+    if (Rtoken) 
+       user = await User.findOneAndUpdate({ rToken: Rtoken },{ rToken: null },{ returnDocument : 'after' });
+    
+      
 
     const cookieParams = {
       sameSite: "lax",
@@ -128,35 +118,34 @@ export async function logout(req, res) {
     res.clearCookie("accessToken", cookieParams);
     res.clearCookie("refreshToken", cookieParams);
 
-    const farewellMessage = user
-      ? `Logged out successfully, Bye Bye ${user.name}`
-      : "Logged out successfully";
+    const farewellMessage = user?`Logged out successfully, Bye Bye ${user.name}`:
+    `Logged out successfully`;
+    
 
-    return res
-      .status(200)
-      .json({ message: `Logged out successfully, ${farewellMessage}` });
+    return res.status(200).json({ message:`${farewellMessage}` });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    console.error(error.message);
+    return res.status(500).json({ Error: `Internal server error`});
   }
 }
 
 //////////////////////////////////////////////////////////////////////////////////////
 export const refresh = async (req, res) => {
   try {
-    const rT = req.cookies?.refreshToken;
-    if (!rT) {
+    const Rtoken = req.cookies?.refreshToken;
+    if (!Rtoken) {
       // session expired or not found token
       return res
         .status(401)
-        .json({ message: "Oops, session expired. Try again to login" });
+        .json({ Unauthorized: "Oops, session expired. Try again to login" });
     }
 
-    const decode = jwt.verify(rT, process.env.refreshKey);
+    const decode = jwt.verify(Rtoken, process.env.refreshKey);
     const currentUser = await User.findById(decode.id);
 
-    if (!currentUser || rT !== currentUser.rT) {
+    if (!currentUser || Rtoken !== currentUser.rToken) {
       if (currentUser) {
-        currentUser.rT = null;
+        currentUser.rToken = null;
         await currentUser.save();
       }
       const cookieParams = {
@@ -164,10 +153,10 @@ export const refresh = async (req, res) => {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
       };
-      res.clearCookie("accessToken");
-      res.clearCookie("refreshToken");
+      res.clearCookie("accessToken",cookieParams);
+      res.clearCookie("refreshToken",cookieParams);
       // old or stolen token
-      return res.status(403).json({ message: "ALERT: Invalid session" });
+      return res.status(403).json({ Forbidden: "ALERT: Invalid session" });
     }
 
     await giveToken(currentUser, res);
@@ -180,10 +169,10 @@ export const refresh = async (req, res) => {
       error.name === "JsonWebTokenError"
     ) {
       // invalid token
-      return res
-        .status(401)
-        .json({ message: "Token error", details: error.message });
+      return res.status(401)
+        .json({ Unauthorized: "Token error", details: error.message });
     }
-    return res.status(500).json({ message: error.message });
+    console.error(error.message);
+    return res.status(500).json({ Error: `Internal Server Error` });
   }
 };
