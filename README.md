@@ -44,7 +44,7 @@ A secure, structured, and production-ready **To-Do List Backend API** built with
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/` | Retrieve all active user tasks |
+| `GET` | `/` | Retrieve all active and trashed user tasks |
 | `POST` | `/` | Create a new task |
 | `PATCH` | `/:todoId/complete` | Mark a specific task as completed |
 | `PATCH` | `/:todoId` | Soft delete (move task to trash) |
